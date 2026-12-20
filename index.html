@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NICDSign signer check</title>
+<style>
+  :root {
+    --ink: #1d2733; --muted: #5d6b7a; --line: #d5dce4; --bg: #f3f5f8; --card: #ffffff;
+    --ok: #1a7f37; --okbg: #e3f4e8; --bad: #b42318; --badbg: #fde7e4;
+    --warn: #8a5a00; --warnbg: #fff1d6; --run: #1f5fa8; --runbg: #e2eefb; --idle: #55616f; --idlebg: #e8ecf0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  header { background: #16324a; color: #fff; padding: 18px 20px 16px; }
+  header h1 { margin: 0 0 4px; font-size: 21px; font-weight: 600; letter-spacing: .1px; }
+  header p { margin: 0; font-size: 14px; color: #c9d6e2; max-width: 760px; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px 14px 40px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+  .pad { padding: 14px 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .tile { padding: 14px 16px; border-right: 1px solid var(--line); }
+  .tile:last-child { border-right: 0; }
+  .tile small { display: block; color: var(--muted); font-size: 13px; }
+  .tile b { display: block; font-size: 22px; margin-top: 2px; }
+  .tile.ok b { color: var(--ok); } .tile.fail b { color: var(--bad); } .tile.idle b { color: var(--idle); } .tile.run b { color: var(--run); } .tile.warn b { color: var(--warn); }
+  #verdict { padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #9fb0c1; background: #fff; color: var(--ink); padding: 7px 14px; }
+  button:hover:not(:disabled) { background: #eef3f8; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #7fb0e8; outline-offset: 1px; }
+  button.primary { background: #16324a; border-color: #16324a; color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #20456a; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .step { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; padding: 14px 16px; border-top: 1px solid var(--line); align-items: start; }
+  .step:first-of-type { border-top: 0; }
+  .num { width: 28px; height: 28px; border-radius: 50%; background: var(--idlebg); color: var(--idle); display: grid; place-items: center; font-weight: 600; font-size: 14px; }
+  .step h3 { margin: 0; font-size: 16px; }
+  .step .what { color: var(--muted); font-size: 13.5px; }
+  .msg { grid-column: 2 / 4; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .chip { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--idlebg); color: var(--idle); white-space: nowrap; }
+  .st-ok .chip { background: var(--okbg); color: var(--ok); } .st-ok .num { background: var(--okbg); color: var(--ok); }
+  .st-fail .chip { background: var(--badbg); color: var(--bad); } .st-fail .num { background: var(--badbg); color: var(--bad); }
+  .st-run .chip { background: var(--runbg); color: var(--run); } .st-run .num { background: var(--runbg); color: var(--run); }
+  .st-warn .chip { background: var(--warnbg); color: var(--warn); } .st-warn .num { background: var(--warnbg); color: var(--warn); }
+  .st-skip .chip { background: var(--idlebg); color: var(--idle); }
+  .right { display: flex; gap: 8px; align-items: center; }
+  .right button { padding: 4px 10px; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr.sel td { background: #eef5fd; }
+  .exp { color: var(--bad); font-weight: 600; } .val { color: var(--ok); font-weight: 600; }
+  label { font-size: 14px; }
+  select, input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid #9fb0c1; border-radius: 6px; background: #fff; max-width: 100%; }
+  details { padding: 12px 16px; font-size: 14px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 8px 0 0 18px; padding: 0; } details li { margin: 4px 0; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .hint { margin-top: 8px; padding: 8px 10px; background: var(--warnbg); color: #5c3b00; border-radius: 6px; font-size: 13.5px; }
+  .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  a { color: #1f5fa8; }
+  @media (max-width: 620px) { .tiles { grid-template-columns: 1fr; } .tile { border-right: 0; border-bottom: 1px solid var(--line); } .tile:last-child { border-bottom: 0; } .step { grid-template-columns: 34px 1fr; } .right { grid-column: 2; } }
+  @media (prefers-reduced-motion: no-preference) { .st-run .chip { animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .55; } } }
+</style>
+</head>
+<body>
+<header>
+  <h1>NICDSign signer check</h1>
+  <p>Checks that the NICDSign signer on this PC can log in to the token, list certificates and sign an XML and a PDF. It makes its own sample XML and PDF. Everything stays in this browser, nothing is uploaded.</p>
+</header>
+<main>
+
+  <section class="card" aria-label="Basic setup">
+    <div class="pad">
+      <h3 style="margin:0 0 6px">Basic setup</h3>
+      <p style="margin:0 0 8px">This tool works only with the old Java NICDSign (version 1.9.9 or 2.0). Do this once before the tests:</p>
+      <ol style="margin:0 0 10px;padding-left:20px">
+        <li>Start NICDSign, then open <a href="https://localhost:8020/signer/check" target="_blank" rel="noopener">https://localhost:8020/signer/check</a> in a new tab.</li>
+        <li>If the browser shows a certificate warning, choose <b>Advanced</b>, then <b>Proceed</b>.</li>
+        <li>Choose what the new tab shows:</li>
+      </ol>
+      <div id="gateOpts">
+        <label style="display:block;margin:4px 0"><input type="radio" name="gate" value="old" id="gOld"> It shows version <b>1.9.9</b> or <b>2.0</b></label>
+        <label style="display:block;margin:4px 0"><input type="radio" name="gate" value="v3" id="gV3"> It shows version <b>3.x</b></label>
+        <label style="display:block;margin:4px 0"><input type="radio" name="gate" value="other" id="gOther"> Something else, an error, or nothing</label>
+      </div>
+      <div class="hint" id="gateMsg" style="display:none;margin-top:8px"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Result">
+    <div class="tiles">
+      <div class="tile idle" id="tSigner"><small>Signer</small><b>Not run</b></div>
+      <div class="tile idle" id="tXml"><small>XML sign</small><b>Not run</b></div>
+      <div class="tile idle" id="tPdf"><small>PDF sign</small><b>Not run</b></div>
+    </div>
+    <div id="verdict">Finish <b>Basic setup</b> above. Then keep the token plugged in and press <b>Run all checks</b>. The signer will ask for the PIN and then show a <b>Confirm Sign</b> window for each signing test. Click Confirm in that window.</div>
+    <div class="bar" style="border-top:1px solid var(--line)">
+      <button class="primary" id="runAll">Run all checks</button>
+      <button id="copyRep">Copy report</button>
+      <span class="note" id="copyNote" role="status"></span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Steps">
+    <div class="step st-idle" id="s1">
+      <div class="num">1</div>
+      <div><h3>Signer is running</h3><div class="what">Asks the signer for its version (<code>/check</code>).</div></div>
+      <div class="right"><span class="chip">Not run</span><button data-run="1">Run</button></div>
+      <div class="msg"></div>
+    </div>
+    <div class="step st-idle" id="s2">
+      <div class="num">2</div>
+      <div><h3>Token login</h3><div class="what">The signer asks for the PIN in its own window on this PC.</div></div>
+      <div class="right"><span class="chip">Not run</span><button data-run="2">Run</button></div>
+      <div class="msg"></div>
+    </div>
+    <div class="step st-idle" id="s3">
+      <div class="num">3</div>
+      <div><h3>Certificates on the token</h3><div class="what">Lists the certificates the signer offers for signing.</div></div>
+      <div class="right"><span class="chip">Not run</span><button data-run="3">Run</button></div>
+      <div class="msg"></div>
+    </div>
+    <div class="pad" id="certBox" style="display:none;border-top:1px solid var(--line)">
+      <label for="certSel"><b>Certificate used for the signing tests:</b></label>
+      <select id="certSel"></select>
+      <label style="margin-left:10px"><input type="checkbox" id="showNames"> show certificate names</label>
+      <table id="certTable"><thead><tr><th>#</th><th>Name</th><th>Valid until</th><th>State</th></tr></thead><tbody></tbody></table>
+      <p class="note">The choice above is used for XML signing. For PDF signing the signer picks the certificate itself. Names are hidden by default so a screenshot of this page does not show personal details.</p>
+    </div>
+    <div class="step st-idle" id="s4">
+      <div class="num">4</div>
+      <div><h3>XML signing</h3><div class="what">Signs a small sample XML made by this page (<code>/signXMLData</code>).</div></div>
+      <div class="right"><span class="chip">Not run</span><button data-run="4">Run</button></div>
+      <div class="msg"></div>
+    </div>
+    <div class="step st-idle" id="s5">
+      <div class="num">5</div>
+      <div><h3>PDF signing</h3><div class="what">Signs a one-page sample PDF made by this page (<code>/signPdfNoStamping</code>). The signing time is taken from this PC's clock; no time server is used.</div></div>
+      <div class="right"><span class="chip">Not run</span><button data-run="5">Run</button></div>
+      <div class="msg"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <details id="helpBox">
+      <summary>If step 1 fails</summary>
+      <ul>
+        <li>Check that NICDSign is running (its icon is in the system tray). Start it from the desktop shortcut if not.</li>
+        <li>Open <a href="https://localhost:8020/signer/check" target="_blank" rel="noopener">https://localhost:8020/signer/check</a> in a new tab. If the browser shows a certificate warning, choose Advanced and proceed once, then come back and run again.</li>
+        <li>If the browser asks to allow access to devices on the local network, choose Allow.</li>
+        <li>Only one NICDSign (or one other program) can use port 8020. An older copy still running in the background can block the new one.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Advanced</summary>
+      <p style="margin:8px 0 4px"><label for="baseIn">Signer address (leave empty to use the standard one):</label></p>
+      <input type="text" id="baseIn" size="44" placeholder="https://localhost:8020/signer" autocomplete="off" spellcheck="false">
+      <p style="margin:12px 0 4px"><label for="timeIn">Time server address for the PDF test (optional, leave empty to use this PC's clock):</label></p>
+      <input type="text" id="timeIn" size="44" placeholder="empty = no time server" autocomplete="off" spellcheck="false">
+      <p class="note">Standard address: <code>https://localhost:8020/signer</code>.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var STANDARD = ['https://localhost:8020/signer'];
+  // The old signer refuses a PDF when no time server address is sent. This address answers with "connection refused"
+  // at once, and the signer then falls back to this PC's clock, so the test does not depend on a time server.
+  var NO_TIME_SERVER = 'http://127.0.0.1:9/';
+  var LOGIN_WAIT = 240000, SIGN_WAIT = 240000, QUICK_WAIT = 8000;
+
+  var S = { gate: null, base: null, version: null, certs: [], res: {}, busy: false };
+  var NAMES = { 1: 'Signer', 2: 'Token login', 3: 'Certificates', 4: 'XML sign', 5: 'PDF sign' };
+
+  function $(id) { return document.getElementById(id); }
+  function text(el, t) { el.textContent = t; }
+
+  // ---------- status display ----------
+  function setStep(n, st, msg, extraNode) {
+    var box = $('s' + n);
+    box.className = 'step st-' + st;
+    var label = { idle: 'Not run', run: 'Running', ok: 'OK', fail: 'FAILED', warn: 'Check', skip: 'Skipped' }[st];
+    box.querySelector('.chip').textContent = label;
+    var m = box.querySelector('.msg');
+    m.textContent = msg || '';
+    if (extraNode) m.appendChild(extraNode);
+    S.res[n] = { st: st, msg: msg || '' };
+    updateTiles();
+  }
+  function hintNode(t) { var d = document.createElement('div'); d.className = 'hint'; d.textContent = t; return d; }
+
+  function tile(id, cls, word) {
+    var t = $(id); t.className = 'tile ' + cls; t.querySelector('b').textContent = word;
+  }
+  function tileFor(n) {
+    var r = S.res[n];
+    if (!r) return ['idle', 'Not run'];
+    return { idle: ['idle', 'Not run'], run: ['run', 'Running'], ok: ['ok', 'OK'], fail: ['fail', 'FAILED'], warn: ['warn', 'Check'], skip: ['idle', 'Skipped'] }[r.st];
+  }
+  function updateTiles() {
+    var a = tileFor(1), b = tileFor(4), c = tileFor(5);
+    tile('tSigner', a[0], a[1]); tile('tXml', b[0], b[1]); tile('tPdf', c[0], c[1]);
+  }
+  function verdict(t) { $('verdict').innerHTML = ''; $('verdict').appendChild(document.createTextNode(t)); }
+
+  // ---------- network ----------
+  function call(route, body, ms) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, ms);
+    var opt = { cache: 'no-store', mode: 'cors', signal: ctl.signal };
+    if (body === undefined) { opt.method = 'GET'; }
+    else { opt.method = 'POST'; opt.body = JSON.stringify(body); opt.headers = { 'Content-Type': 'text/plain;charset=UTF-8' }; }
+    return fetch(S.base + route, opt).then(function (r) {
+      return r.text().then(function (t) {
+        clearTimeout(timer);
+        var j = null; try { j = JSON.parse(t); } catch (e) { }
+        return { http: r.status, raw: t, json: j };
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      var err = new Error(e && e.name === 'AbortError' ? 'timeout' : 'network');
+      err.kind = err.message; throw err;
+    });
+  }
+  function errText(r) {
+    if (r.json && r.json.errorMessage) return String(r.json.errorMessage);
+    if (r.json && r.json.message) return String(r.json.message);
+    return 'HTTP ' + r.http + (r.raw ? ': ' + r.raw.replace(/\s+/g, ' ').slice(0, 160) : '');
+  }
+  function okJson(r) { return r.json && String(r.json.status).toLowerCase() === 'success'; }
+
+  // ---------- sample documents ----------
+  function stamp() { var d = new Date(); return d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC'; }
+  function b64FromBytes(u8) { var s = '', i; for (i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function sampleXml() {
+    var x = '<?xml version="1.0" encoding="UTF-8"?>\n<SignerCheck>\n  <Purpose>NICDSign signer check</Purpose>\n  <Created>' + stamp() + '</Created>\n  <Amount currency="INR">350.50</Amount>\n</SignerCheck>';
+    return { src: x, b64: b64FromBytes(new TextEncoder().encode(x)), len: new TextEncoder().encode(x).length };
+  }
+  function samplePdf() {
+    var content = 'BT /F1 20 Tf 72 740 Td (NICDSign signer check) Tj /F1 11 Tf 0 -28 Td (Sample page made by the check tool.) Tj 0 -18 Td (' + stamp() + ') Tj ET';
+    var o = [];
+    o[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    o[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
+    o[3] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
+    o[4] = '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream';
+    o[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+    var out = '%PDF-1.4\n', off = [], i;
+    for (i = 1; i <= 5; i++) { off[i] = out.length; out += i + ' 0 obj\n' + o[i] + '\nendobj\n'; }
+    var x = out.length;
+    out += 'xref\n0 6\n0000000000 65535 f \n';
+    for (i = 1; i <= 5; i++) out += ('0000000000' + off[i]).slice(-10) + ' 00000 n \n';
+    out += 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF\n';
+    var u8 = new Uint8Array(out.length); for (i = 0; i < out.length; i++) u8[i] = out.charCodeAt(i) & 255;
+    return { b64: b64FromBytes(u8), len: u8.length };
+  }
+
+  // ---------- certificates ----------
+  function fmtDate(ms) { var d = new Date(ms); return isNaN(d) ? '?' : d.getDate() + '-' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + '-' + d.getFullYear(); }
+  function cnOf(subject) { var m = /CN=([^,]+)/i.exec(subject || ''); return m ? m[1].trim() : (subject || '').slice(0, 40); }
+  function renderCerts() {
+    var sel = $('certSel'), tb = $('certTable').querySelector('tbody'), show = $('showNames').checked, keep = sel.value;
+    sel.innerHTML = ''; tb.innerHTML = '';
+    var firstValid = -1;
+    S.certs.forEach(function (c, i) {
+      if (firstValid < 0 && !c.expired) firstValid = i;
+      var name = show ? ' - ' + c.cn : '';
+      var o = document.createElement('option');
+      o.value = String(i); o.textContent = '#' + (i + 1) + name + ' (' + (c.expired ? 'EXPIRED' : 'valid') + ', until ' + fmtDate(c.notAfter) + ')';
+      sel.appendChild(o);
+      var tr = document.createElement('tr');
+      [String(i + 1), show ? c.cn : '(hidden)', fmtDate(c.notAfter)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      var td = document.createElement('td'); td.textContent = c.expired ? 'Expired' : 'Valid'; td.className = c.expired ? 'exp' : 'val'; tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    sel.value = keep !== '' && S.certs[+keep] ? keep : String(firstValid >= 0 ? firstValid : 0);
+    markSel();
+  }
+  function markSel() { var rows = $('certTable').querySelectorAll('tbody tr'), v = +$('certSel').value; rows.forEach(function (r, i) { r.className = i === v ? 'sel' : ''; }); }
+  function chosen() { return S.certs[+$('certSel').value]; }
+  function certLabel(c) { return 'certificate #' + (S.certs.indexOf(c) + 1) + (c.expired ? ' (expired)' : ' (valid)'); }
+
+  // ---------- steps ----------
+  function networkHelp() {
+    $('helpBox').open = true;
+    return hintNode('The browser could not reach the signer. See "If step 1 fails" below.');
+  }
+
+  function step1() {
+    setStep(1, 'run', 'Looking for the signer ...');
+    S.version = null;
+    var manual = $('baseIn').value.trim().replace(/\/+$/, '');
+    var list = manual ? [manual] : STANDARD.slice(), tried = [];
+    function next(i) {
+      if (i >= list.length) {
+        setStep(1, 'fail', 'The signer did not answer on ' + tried.join(', ') + '.', networkHelp());
+        return Promise.resolve(false);
+      }
+      S.base = list[i];
+      return call('/check', undefined, QUICK_WAIT).then(function (r) {
+        if (okJson(r)) {
+          S.version = r.json.version ? String(r.json.version) : '?';
+          var hostPort = S.base.replace(/\/signer$/, '');
+          if (!/^[12]\./.test(S.version)) {
+            setStep(1, 'fail', 'Signer version ' + S.version + ' answered. This tool works only with the old Java NICDSign (1.9.9 or 2.0).', hintNode(V3_TEXT));
+            return false;
+          }
+          setStep(1, 'ok', 'Signer version ' + S.version + ' answered on ' + hostPort + '.');
+          return true;
+        }
+        tried.push(S.base.replace(/\/signer$/, '') + ' (unexpected reply)');
+        return next(i + 1);
+      }, function (e) {
+        tried.push(S.base.replace(/\/signer$/, '') + (e.kind === 'timeout' ? ' (no answer)' : ' (blocked or not running)'));
+        return next(i + 1);
+      });
+    }
+    return next(0);
+  }
+
+  function step2() {
+    if (!S.base) return Promise.resolve(skipNeed(2, 1));
+    setStep(2, 'run', 'Checking the login state ...');
+    return call('/isInitialized', {}, QUICK_WAIT * 2).then(function (r) {
+      if (okJson(r) && r.json.initialized === true) { setStep(2, 'ok', 'Token is already logged in.'); return true; }
+      setStep(2, 'run', 'Waiting for the PIN. Look for the NICDSign PIN window on this PC and enter the token PIN ...');
+      return call('/initialize', {}, LOGIN_WAIT).then(function (r2) {
+        if (okJson(r2) && r2.json.initialized === true) { setStep(2, 'ok', 'Token login done.'); return true; }
+        var why = errText(r2);
+        var h = null;
+        if (/driver|token|reconnect/i.test(why)) h = hintNode('The signer could not open the token. Check that the token is plugged in and its driver is installed.');
+        if (/cancel/i.test(why)) h = hintNode('The PIN window was closed. Run this step again and enter the PIN.');
+        setStep(2, 'fail', okJson(r2) ? 'The signer answered but did not report a logged-in token.' : why, h);
+        return false;
+      });
+    }).catch(function (e) { return netFail(2, e); });
+  }
+
+  function step3() {
+    if (!S.base) return Promise.resolve(skipNeed(3, 1));
+    setStep(3, 'run', 'Reading the certificate list ...');
+    return call('/listCertificates', {}, QUICK_WAIT * 4).then(function (r) {
+      if (!okJson(r)) { setStep(3, 'fail', errText(r), /not initialized/i.test(errText(r)) ? hintNode('Run step 2 (token login) first.') : null); return false; }
+      var arr = Array.isArray(r.json.certificates) ? r.json.certificates : [];
+      var now = Date.now();
+      S.certs = arr.map(function (c) { var na = Number(c.notAfter); return { alias: c.alias, cn: cnOf(c.subject), notAfter: na, expired: isFinite(na) ? na <= now : false }; });
+      renderCerts();
+      $('certBox').style.display = S.certs.length ? '' : 'none';
+      if (!S.certs.length) {
+        setStep(3, 'fail', 'The signer returned no certificate.', hintNode('Newer signer versions leave out certificates whose validity has ended, so an expired-only token shows an empty list. Other causes: wrong token driver, or a certificate without the digital-signature usage.'));
+        return false;
+      }
+      var nv = S.certs.filter(function (c) { return !c.expired; }).length, ne = S.certs.length - nv;
+      setStep(3, nv ? 'ok' : 'warn', S.certs.length + ' certificate(s) listed: ' + nv + ' valid, ' + ne + ' expired.' + (nv ? '' : ' No valid certificate, so PDF signing is expected to fail.'));
+      return true;
+    }).catch(function (e) { return netFail(3, e); });
+  }
+
+  function needCert(n) {
+    if (!S.base) { skipNeed(n, 1); return null; }
+    if (!S.certs.length) { setStep(n, 'skip', 'Run step 3 first (needs a certificate from the token).'); return null; }
+    return chosen();
+  }
+
+  function inspectSigned(j, inLen, minGrow) {
+    var keys = ['sign', 'signedPdf', 'signedXml', 'signedData', 'data'], k, v = null, used = null;
+    for (k = 0; k < keys.length; k++) if (typeof j[keys[k]] === 'string' && j[keys[k]].length > 100) { v = j[keys[k]]; used = keys[k]; break; }
+    if (v === null) return { ok: false, why: 'The reply had no signed data.' };
+    var bin; try { bin = atob(v.replace(/\s+/g, '')); } catch (e) { return { ok: false, why: 'The signed data is not valid base64.' }; }
+    var tok = typeof j.token === 'string' ? j.token.length : 0;
+    var grew = bin.length - inLen;
+    if (bin.length < inLen + minGrow) return { ok: false, why: 'The result is only ' + bin.length + ' bytes for a ' + inLen + ' byte input, so no signature seems to be added.' };
+    return { ok: true, size: bin.length, grew: grew, enc: tok > 0, field: used };
+  }
+
+  function step4() {
+    var c = needCert(4); if (!c) return Promise.resolve(false);
+    var t0 = Date.now(), doc = sampleXml();
+    setStep(4, 'run', 'Signing a sample XML with ' + certLabel(c) + '. Click Confirm Sign in the signer window ...');
+    return call('/signXMLData', { data: doc.b64, alias: c.alias }, SIGN_WAIT).then(function (r) {
+      var secs = Math.round((Date.now() - t0) / 100) / 10;
+      if (!okJson(r)) { setStep(4, 'fail', 'Signer error: ' + errText(r), signHint(errText(r))); return false; }
+      var q = inspectSigned(r.json, doc.len, 400);
+      if (!q.ok) { setStep(4, 'fail', q.why); return false; }
+      setStep(4, 'ok', 'XML signed with ' + certLabel(c) + ' in ' + secs + ' s. Signed result: ' + q.size + ' bytes (sample was ' + doc.len + '). The result is encrypted by the signer for the server, so this page checks that a signature was produced, not its content.');
+      return true;
+    }).catch(function (e) { return netFail(4, e); });
+  }
+
+  function step5() {
+    var c = needCert(5); if (!c) return Promise.resolve(false);
+    var t0 = Date.now(), doc = samplePdf();
+    setStep(5, 'run', 'Signing a sample PDF. Click Confirm Sign in the signer window ...');
+    return call('/signPdfNoStamping', { base64PdfData: doc.b64, alias: c.alias, reason: 'NICDSign signer check', location: 'Local', tsaURL: '', timeServerURL: $('timeIn').value.trim() || NO_TIME_SERVER }, SIGN_WAIT).then(function (r) {
+      var secs = Math.round((Date.now() - t0) / 100) / 10;
+      if (!okJson(r)) { setStep(5, 'fail', 'Signer error: ' + errText(r), signHint(errText(r), true)); return false; }
+      var q = inspectSigned(r.json, doc.len, 1500);
+      if (!q.ok) {
+        var inside = r.json && Object.prototype.hasOwnProperty.call(r.json, 'initialized');
+        var anyExp = S.certs.some(function (x) { return x.expired; });
+        setStep(5, 'fail', inside ? 'The signer did not return a signed PDF. It answered with its login state instead, which means signing failed inside the signer.' : q.why,
+          inside ? hintNode(anyExp
+            ? 'A certificate on this token has expired, and the old signer refuses to sign a PDF with an expired certificate. For PDF it picks the certificate itself, so an expired one on the token can be the reason. Other causes: the PIN session ended or the token was removed. Details are in the signer log (nicdsign.log).'
+            : 'Possible causes: the PIN session ended, the token was removed, or the certificate is not usable for PDF signing. Details are in the signer log (nicdsign.log).') : null);
+        return false;
+      }
+      setStep(5, 'ok', 'PDF signed in ' + secs + ' s. Signed result: ' + q.size + ' bytes (sample was ' + doc.len + '). The result is encrypted by the signer for the server, so this page checks that a signature was produced, not its content.');
+      return true;
+    }).catch(function (e) { return netFail(5, e); });
+  }
+
+  function signHint(m, pdf) {
+    if (/expired|NotAfter|not valid|validity/i.test(m)) return hintNode(pdf
+      ? 'The certificate the signer used for the PDF has expired, and the signer refuses to sign a PDF with an expired certificate. For PDF the signer picks the certificate itself, so this page cannot choose another one. If the token also holds a valid certificate, check the list in step 3.'
+      : 'This certificate has expired and the signer refused it. Choose a valid certificate above and run again.');
+    if (/cancel/i.test(m)) return hintNode('The Confirm Sign window was cancelled.');
+    if (/not initialized/i.test(m)) return hintNode('The token is not logged in. Run step 2 first.');
+    if (/PIN|login|CKR_|PKCS11|token/i.test(m)) return hintNode('The token refused the operation. Remove and re-insert the token, then log in again (step 2).');
+    return null;
+  }
+  function skipNeed(n, need) { setStep(n, 'skip', 'Needs step ' + need + ' (' + NAMES[need] + ') to pass first.'); return false; }
+  function netFail(n, e) {
+    if (e.kind === 'timeout') setStep(n, 'fail', 'No answer within the time limit. If a PIN or Confirm Sign window is open on this PC, it was not answered in time. Run the step again.');
+    else setStep(n, 'fail', 'The connection to the signer was lost or blocked.', networkHelp());
+    return false;
+  }
+
+  var RUN = { 1: step1, 2: step2, 3: step3, 4: step4, 5: step5 };
+
+  function runOne(n) {
+    if (S.busy || S.gate !== 'old') return Promise.resolve();
+    lock(true);
+    return RUN[n]().then(function () { finish(); }, function () { finish(); }).then(function () { lock(false); });
+  }
+
+  function runAll() {
+    if (S.busy || S.gate !== 'old') return;
+    lock(true);
+    for (var i = 1; i <= 5; i++) { delete S.res[i]; }
+    [1, 2, 3, 4, 5].forEach(function (n) { setStep(n, 'idle', ''); delete S.res[n]; });
+    updateTiles();
+    verdict('Running ...');
+    step1().then(function (ok) {
+      if (!ok) { [2, 3, 4, 5].forEach(function (n) { skipNeed(n, 1); }); return; }
+      return step2().then(function (ok2) {
+        if (!ok2) { [3, 4, 5].forEach(function (n) { skipNeed(n, 2); }); return; }
+        return step3().then(function (ok3) {
+          if (!ok3) { [4, 5].forEach(function (n) { skipNeed(n, 3); }); return; }
+          return step4().then(function () { return step5(); });
+        });
+      });
+    }).then(function () { finish(); }, function () { finish(); }).then(function () { lock(false); });
+  }
+
+  var V3_TEXT = 'NICDSign 3.x is installed. Open it by double-clicking the NICDSign icon on the desktop. If an update message shows at the top of its window, update it. NICDSign 3.x only accepts the websites it has approved, so this tool cannot test it.';
+  var OTHER_TEXT = 'Check that NICDSign is running (its icon is in the system tray; start it from the desktop shortcut if not). Open the link above again, choose Advanced and Proceed if a warning shows, and allow access to the local network if the browser asks. If the tab shows an error or nothing, the signer is not running or another program is using port 8020. Then choose again.';
+  function lock(b) {
+    S.busy = b;
+    var off = b || S.gate !== 'old';
+    $('runAll').disabled = off;
+    document.querySelectorAll('[data-run]').forEach(function (x) { x.disabled = off; });
+  }
+  function setGate(v) {
+    S.gate = v;
+    var m = $('gateMsg');
+    if (v === 'v3') { m.textContent = V3_TEXT; m.style.display = 'block'; verdict('This tool works only with the old Java NICDSign (1.9.9 or 2.0).'); }
+    else if (v === 'other') { m.textContent = OTHER_TEXT; m.style.display = 'block'; verdict('Finish Basic setup above first.'); }
+    else { m.style.display = 'none'; verdict('Keep the token plugged in, then press Run all checks. The signer will ask for the PIN and then show a Confirm Sign window for each signing test. Click Confirm in that window.'); }
+    lock(S.busy);
+  }
+
+  function finish() {
+    var r = S.res, xml = r[4] && r[4].st, pdf = r[5] && r[5].st;
+    var t;
+    if (r[1] && r[1].st === 'fail' && S.version && !/^[12]\./.test(S.version)) t = 'This tool works only with the old Java NICDSign (1.9.9 or 2.0). Found version ' + S.version + '.';
+    else if (r[1] && r[1].st === 'fail') t = 'The signer could not be reached, so nothing else could be tested.';
+    else if (xml === 'ok' && pdf === 'ok') t = 'The signer works: it logged in, listed the certificates and signed both the XML and the PDF.';
+    else if (xml === 'ok' && pdf === 'fail') t = 'XML signing works, PDF signing failed. See step 5 for the reason.';
+    else if (xml === 'fail' && pdf === 'ok') t = 'PDF signing works, XML signing failed. See step 4 for the reason.';
+    else if (xml === 'fail' && pdf === 'fail') t = 'Both signing tests failed. See steps 4 and 5 for the reason.';
+    else if (xml === 'ok' || pdf === 'ok') t = (xml === 'ok' ? 'XML' : 'PDF') + ' signing works. The other test has not been run.';
+    else t = 'Some steps did not pass. Read the message under each failed step.';
+    verdict(t);
+  }
+
+  // ---------- report ----------
+  function report() {
+    var d = new Date(), pad = function (n) { return ('0' + n).slice(-2); };
+    var L = ['NICDSign signer check - ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())];
+    var st = function (n) { var r = S.res[n]; return r ? { ok: 'OK', fail: 'FAILED', warn: 'CHECK', skip: 'SKIPPED', run: 'RUNNING', idle: 'NOT RUN' }[r.st] : 'NOT RUN'; };
+    var line = function (n, extra) { var r = S.res[n]; return NAMES[n] + ': ' + st(n) + (extra || '') + (r && r.st === 'fail' ? ' - ' + r.msg : ''); };
+    L.push(line(1, S.version ? ' (version ' + S.version + (S.base ? ', ' + S.base.replace(/\/signer$/, '') : '') + ')' : ''));
+    L.push(line(2));
+    var nv = S.certs.filter(function (c) { return !c.expired; }).length;
+    L.push(line(3, S.certs.length ? ' (' + S.certs.length + ' listed: ' + nv + ' valid, ' + (S.certs.length - nv) + ' expired)' : ''));
+    L.push(line(4, S.res[4] && S.res[4].st === 'ok' && chosen() ? ' (' + certLabel(chosen()) + ')' : ''));
+    L.push(line(5));
+    return L.join('\n');
+  }
+  function copyReport() {
+    var t = report(), note = $('copyNote');
+    function done(ok) { note.textContent = ok ? 'Report copied.' : 'Could not copy. Select the text from the box and copy it.'; if (!ok) fallbackBox(t); setTimeout(function () { note.textContent = ''; }, 4000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  }
+  function fallbackBox(t) {
+    var ta = $('repBox');
+    if (!ta) { ta = document.createElement('textarea'); ta.id = 'repBox'; ta.rows = 7; ta.style.cssText = 'width:100%;margin:8px 0 0;font:13px monospace'; $('copyNote').parentNode.parentNode.appendChild(ta); }
+    ta.value = t; ta.select();
+  }
+
+  // ---------- wire up ----------
+  $('runAll').addEventListener('click', runAll);
+  $('copyRep').addEventListener('click', copyReport);
+  document.querySelectorAll('[data-run]').forEach(function (b) { b.addEventListener('click', function () { runOne(+b.getAttribute('data-run')); }); });
+  document.querySelectorAll('input[name=gate]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) setGate(r.value); }); });
+  lock(false);
+  $('showNames').addEventListener('change', renderCerts);
+  $('certSel').addEventListener('change', markSel);
+  window.__nicCheck = { state: S, report: report };
+})();
+</script>
+</body>
+</html>
